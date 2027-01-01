@@ -40,13 +40,15 @@ MODEL_INFO: dict[str, str] = {
     "licence": "Non-commercial research only (SBI, Yamasaki Lab); MIT (YuNet)",
 }
 
-# Operating band set from 14-sample smoke test (provisional pending true face-swap deepfakes;
-# see evaluation/RESULTS.md).
+# Operating band set from 14-sample smoke test (provisional, tuned on a small sample,
+# pending a true face-swap deepfake sample; see evaluation/RESULTS.md).
 THRESHOLD: float = 0.50
 LOWER_THRESHOLD: float = 0.35
-UPPER_THRESHOLD: float = 0.65
+UPPER_THRESHOLD: float = 0.80
 
-YUNET_SCORE_THRESHOLD: float = 0.60
+YUNET_SCORE_THRESHOLD: float = 0.85
+MIN_FACE_RATIO: float = 0.05  # min max(bw, bh) / min(img_h, img_w)
+MAX_FACES: int = 5            # analyze at most the 5 largest detected faces
 SBI_INPUT_SIZE: tuple[int, int] = (380, 380)
 
 
@@ -160,8 +162,20 @@ def _detect_and_crop_faces(image_rgb: np.ndarray, yunet_path: Path) -> list[tupl
     if faces is None or len(faces) == 0:
         return []
 
+    min_dim = min(h, w)
+    # Filter by relative face size and keep at most the MAX_FACES largest boxes.
+    valid_faces = [
+        face
+        for face in faces
+        if float(max(face[2], face[3])) / max(min_dim, 1) >= MIN_FACE_RATIO
+    ]
+    valid_faces.sort(key=lambda f: float(f[2] * f[3]), reverse=True)
+    valid_faces = valid_faces[:MAX_FACES]
+    if not valid_faces:
+        return []
+
     results: list[tuple[np.ndarray, np.ndarray]] = []
-    for face in faces:
+    for face in valid_faces:
         x, y, bw, bh = face[:4]
         x0, y0, x1, y1 = float(x), float(y), float(x + bw), float(y + bh)
         # 20% bounding-box margin per side, clamped to image bounds.
