@@ -19,7 +19,6 @@ from __future__ import annotations
 import os
 import threading
 import time
-import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -164,13 +163,15 @@ def _detect_and_crop_faces(image_rgb: np.ndarray, yunet_path: Path) -> list[tupl
     for face in faces:
         x, y, bw, bh = face[:4]
         x0, y0, x1, y1 = float(x), float(y), float(x + bw), float(y + bh)
-        # Exact SBI test margin: crop_by_bbox=True, phase='test' -> (w/4)*0.5 = w/8 per side.
-        w_margin = (x1 - x0) / 8.0
-        h_margin = (y1 - y0) / 8.0
+        # 20% bounding-box margin per side, clamped to image bounds.
+        # Upstream SBI reference (preprocess.py `crop_by_bbox=True, phase='test'`) uses 12.5% (w/8);
+        # 20% retains slightly more blending-boundary context around the jawline/forehead.
+        w_margin = (x1 - x0) * 0.20
+        h_margin = (y1 - y0) * 0.20
         x0_new = max(0, int(x0 - w_margin))
         y0_new = max(0, int(y0 - h_margin))
-        x1_new = min(w, int(x1 + w_margin) + 1)
-        y1_new = min(h, int(y1 + h_margin) + 1)
+        x1_new = min(w, int(x1 + w_margin))
+        y1_new = min(h, int(y1 + h_margin))
         if x1_new <= x0_new or y1_new <= y0_new:
             continue
         crop_hwc = image_rgb[y0_new:y1_new, x0_new:x1_new]
@@ -212,20 +213,29 @@ def _make_result(
     }
 
 
-def _save_face_crop(crop_rgb: np.ndarray, stem: str, idx: int) -> str:
-    """Save face crop under storage/analysis/ and return a relative URL-style path."""
-    EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
-    filename = f"{stem}_{uuid.uuid4().hex[:8]}_face{idx}.jpg"
-    out_path = EVIDENCE_DIR / filename
+def _save_face_crop(crop_rgb: np.ndarray, analysis_id: str, idx: int) -> str:
+    """Save face crop under storage/analysis/{analysis_id}/face_{i}.jpg."""
+    out_dir = EVIDENCE_DIR / analysis_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"face_{idx}.jpg"
     cv2.imwrite(str(out_path), cv2.cvtColor(crop_rgb, cv2.COLOR_RGB2BGR))
-    return f"storage/analysis/{filename}"
+    return f"storage/analysis/{analysis_id}/face_{idx}.jpg"
 
 
-def predict_face(image_path: str, save_crops: bool = True) -> dict[str, Any]:
+def predict_face(
+    image_path: str,
+    *,
+    analysis_id: Optional[str] = None,
+    save_crops: bool = False,
+) -> dict[str, Any]:
     """Detect faces with YuNet and run SBI EfficientNet-B4 on each crop (max score).
 
     No face detected is NOT an error: returns completed, faces_found=0,
     verdict='inconclusive', reason='No face detected in image'.
+
+    Face crop saving is disabled by default (`save_crops=False`, `evidence=[]`)
+    until Person 2 confirms the `storage/analysis/{analysis_id}/face_{i}.jpg`
+    path convention.
     """
     t0 = time.perf_counter()
 
@@ -282,7 +292,7 @@ def predict_face(image_path: str, save_crops: bool = True) -> dict[str, Any]:
                 reason="No face detected in image",
                 latency_ms=int((time.perf_counter() - t0) * 1000),
                 faces_found=0,
-                evidence=[{"type": "note", "url": "", "label": "No face detected by YuNet."}],
+                evidence=[],
             )
 
         crops_chw = [item[0] for item in detected]
@@ -308,31 +318,20 @@ def predict_face(image_path: str, save_crops: bool = True) -> dict[str, Any]:
     max_score = round(float(max(raw_scores)), 6)
     verdict = _score_to_verdict(max_score)
     evidence: list[dict[str, str]] = []
-    if save_crops:
+    if save_crops and analysis_id:
         for idx, (crop_rgb, s) in enumerate(zip(crops_hwc, raw_scores)):
             try:
-                rel_url = _save_face_crop(crop_rgb, path.stem, idx)
+                rel_url = _save_face_crop(crop_rgb, analysis_id, idx)
                 evidence.append(
                     {
                         "type": "face_crop",
                         "url": rel_url,
-                        "label": f"Face {idx + 1}: raw SBI score {s:.4f}",
+                        "label": f"Face {idx}: raw SBI score {s:.4f}",
                     }
                 )
             except Exception:
                 # Never fail the detector response just because saving a crop failed.
                 pass
-
-    evidence.append(
-        {
-            "type": "note",
-            "url": "",
-            "label": (
-                f"Aggregated by max raw SBI score ({max_score:.4f}) across "
-                f"{len(raw_scores)} detected face(s); not a calibrated probability."
-            ),
-        }
-    )
 
     return _make_result(
         status="completed",
