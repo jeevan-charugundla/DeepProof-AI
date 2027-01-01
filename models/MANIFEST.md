@@ -64,6 +64,21 @@
 
 ---
 
+## 4. Spectra-AASIST3 (Synthetic Speech Detector — `p3-audio`)
+
+| Field | Value |
+|---|---|
+| Weight filename | `model.safetensors` (`models/spectra-aasist3/model.safetensors`) |
+| Source repo | https://huggingface.co/lab260/Spectra-AASIST3 |
+| Source URL (weights) | https://huggingface.co/lab260/Spectra-AASIST3/resolve/main/model.safetensors |
+| Architecture | XLS-R 300M (`facebook/wav2vec2-xls-r-300m`) → MLP bridge → KAN-AASIST3 (~319M params, self-contained checkpoint) |
+| File size | 1,276,330,956 bytes (1,217.20 MB) |
+| SHA-256 | `327762CAAB3106ECEE5F26B821CCDC6AB1FE34906A3E7042F416C87927DF2088` |
+| Licence | **CC BY-NC 4.0 (Creative Commons Attribution-NonCommercial 4.0)** — verified from `lab260/Spectra-AASIST3/main/README.md` (`license: cc-by-nc-4.0`). **NOT Apache-2.0; non-commercial use only, must disclose in README/report.** |
+| Offline config | `wav2vec2_config.json` (1,568 B) + `model.py` + `spectra_aasist3.py` saved locally for zero runtime downloads. |
+
+---
+
 ## Verification Notes
 
 - All 3 weight files are stored locally under `models/` and loaded from disk only (zero runtime downloads).
