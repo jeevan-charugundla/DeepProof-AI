@@ -66,5 +66,5 @@ Configured in both `backend/app/detectors/image_detector.py` and `backend/app/de
 - **Hardware:** NVIDIA GeForce RTX 4050 Laptop GPU (6 GB VRAM), Windows, Python 3.12.14, `torch==2.14.1+cu126`, `torchvision==0.29.1+cu126`.
 - **Peak CUDA VRAM allocated (both models loaded together):** **`356.4 MB`** (~5.8% of 6 GB VRAM).
 - **Peak CUDA VRAM reserved:** **`524.0 MB`** (~8.5% of 6 GB VRAM).
-- **Process RSS RAM:** Not captured (`GetProcessMemoryInfo` returned 0 in `run_smoke_eval.py`); combined weights on disk total **218.2 MB** (`83.22 MB` + `134.75 MB` + `0.23 MB`).
+- **Process RSS RAM (both models loaded + inference):** **`1445.4 MB`** (~8.8% of 16 GB RAM); combined weights on disk total **218.2 MB** (`83.22 MB` + `134.75 MB` + `0.23 MB`).
 - **Offline inference proof:** Verified programmatically with `evaluation/run_smoke_eval.py` (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and `socket.socket.connect` + `socket.create_connection` monkey-patched to raise `RuntimeError`). Result: **`OFFLINE_PROOF: PASS`** — all 5 samples completed with zero network attempts. *(I cannot toggle the laptop's physical Wi-Fi adapter from this shell; please run `evaluation/run_smoke_eval.py` once with Wi-Fi off before the expo demo as a final physical check.)*
