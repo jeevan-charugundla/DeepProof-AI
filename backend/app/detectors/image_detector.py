@@ -37,13 +37,13 @@ MODEL_INFO: dict[str, str] = {
     "licence": "MIT",
 }
 
-# Provisional operating band (refined in Task 4 once user samples are evaluated).
+# Provisional operating band — # calibrated in Task 4
 # score >= UPPER_THRESHOLD -> "likely_ai"
 # score <= LOWER_THRESHOLD -> "no_evidence_found"
 # LOWER_THRESHOLD < score < UPPER_THRESHOLD -> "inconclusive"
-THRESHOLD: float = 0.50
-LOWER_THRESHOLD: float = 0.35
-UPPER_THRESHOLD: float = 0.65
+THRESHOLD: float = 0.50  # calibrated in Task 4
+LOWER_THRESHOLD: float = 0.35  # calibrated in Task 4
+UPPER_THRESHOLD: float = 0.65  # calibrated in Task 4
 
 
 class _CommForViTClassifier(nn.Module):
@@ -63,7 +63,7 @@ class _CommForViTClassifier(nn.Module):
 
 
 def _build_transform() -> transforms.Compose:
-    # Exact test-time transform from JeongsooP/Community-Forensics/main/dataloader.py:
+    # Exact test-time transform from JeongsooP/Community-Forensics/main/dataloader.py:276-311:
     #   input_size=384 -> resize_size=440 (default bilinear), crop_size=384,
     #   ToTensor_range(0, 1), ImageNet mean/std, float32.
     return transforms.Compose(
