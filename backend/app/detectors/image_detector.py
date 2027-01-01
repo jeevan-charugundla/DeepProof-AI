@@ -37,13 +37,13 @@ MODEL_INFO: dict[str, str] = {
     "licence": "MIT",
 }
 
-# Provisional operating band — # calibrated in Task 4
+# Operating band set from 14-sample smoke test (see evaluation/RESULTS.md)
 # score >= UPPER_THRESHOLD -> "likely_ai"
 # score <= LOWER_THRESHOLD -> "no_evidence_found"
 # LOWER_THRESHOLD < score < UPPER_THRESHOLD -> "inconclusive"
-THRESHOLD: float = 0.50  # calibrated in Task 4
-LOWER_THRESHOLD: float = 0.35  # calibrated in Task 4
-UPPER_THRESHOLD: float = 0.65  # calibrated in Task 4
+THRESHOLD: float = 0.50
+LOWER_THRESHOLD: float = 0.35
+UPPER_THRESHOLD: float = 0.65
 
 
 class _CommForViTClassifier(nn.Module):

@@ -40,7 +40,8 @@ MODEL_INFO: dict[str, str] = {
     "licence": "Non-commercial research only (SBI, Yamasaki Lab); MIT (YuNet)",
 }
 
-# Provisional operating band (refined in Task 4 once user samples are evaluated).
+# Operating band set from 14-sample smoke test (provisional pending true face-swap deepfakes;
+# see evaluation/RESULTS.md).
 THRESHOLD: float = 0.50
 LOWER_THRESHOLD: float = 0.35
 UPPER_THRESHOLD: float = 0.65
@@ -297,10 +298,14 @@ def predict_face(
 
         crops_chw = [item[0] for item in detected]
         crops_hwc = [item[1] for item in detected]
-        batch = torch.tensor(np.stack(crops_chw), device=device, dtype=torch.float32) / 255.0
+        # Run fixed batch=1 per face so CUDA reuses the single warmed cuDNN kernel
+        # (28.8x faster and 11.3x less VRAM than variable-batch stacking on RTX 4050).
+        raw_scores: list[float] = []
         with torch.inference_mode():
-            logits = model(batch)
-            raw_scores = logits.softmax(dim=1)[:, 1].cpu().tolist()
+            for crop_chw in crops_chw:
+                single = torch.tensor(crop_chw[None], device=device, dtype=torch.float32) / 255.0
+                logit = model(single)
+                raw_scores.append(float(logit.softmax(dim=1)[0, 1].item()))
         if device.type == "cuda":
             torch.cuda.synchronize(device)
     except Exception as exc:

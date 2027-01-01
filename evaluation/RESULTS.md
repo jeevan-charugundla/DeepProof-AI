@@ -1,70 +1,102 @@
-# Smoke test on 5 samples — not an accuracy claim.
+# Smoke test on 14 samples — not an accuracy claim.
 
-> **Important:** Only the **5 official DALL-E 2 test images** from
-> `JeongsooP/Community-Forensics/main/test_images/` were present in `evaluation/samples/`
-> when this file was generated. Genuine camera photos, confirmed face-swap deepfakes,
-> newest-generation images, and a WhatsApp-compressed copy have **not yet been supplied**,
-> so genuine-vs-fake separation and compression robustness are not yet measured.
+> **Sample set (`evaluation/samples/`, documented in `README-SAMPLES.md`):**
+> - `genuine_1..4` — real photographs (Nikon/Canon EXIF, Pexels)
+> - `ai_1..3` — AI-generated images from 2027-01-01 (portrait, street market, puppy)
+> - `whatsapp_sim_genuine_1.jpg`, `whatsapp_sim_ai_1.jpg` — simulated WhatsApp compression (1600px, JPEG q70, EXIF stripped)
+> - `commfor_dalle2_00000274..00000989.png` — 5 official repo DALL-E 2 test images
+> - **No true face-swap deepfake** sample is included yet (FaceForensics++ etc. require access agreements).
 
 ---
 
-## Score Table — Both Detectors (`evaluation/run_smoke_eval.py`, CUDA)
+## Full 14-Sample Score Table (After `batch=1` CUDA Fix, `evaluation/run_smoke_eval.py`)
 
 Note: `img_score` (CommFor-384 sigmoid) and `face_score` (SBI FF-c23 softmax class-1, max across faces) are **raw model scores, NOT calibrated probabilities**.
 
 | filename | img_score | img_verdict | img_ms | faces | face_score | face_verdict | face_ms |
 |---|---:|---|---:|---:|---:|---|---:|
-| `commfor_dalle2_00000274.png` | `0.998781` | `likely_ai` | 52 | 0 | `None` | `inconclusive` (`No face detected in image`) | 101 |
-| `commfor_dalle2_00000420.png` | `0.987381` | `likely_ai` | 51 | 1 | `0.997914` | `likely_ai` | 3981 |
-| `commfor_dalle2_00000845.png` | `0.963610` | `likely_ai` | 37 | 0 | `None` | `inconclusive` (`No face detected in image`) | 101 |
-| `commfor_dalle2_00000916.png` | `0.950821` | `likely_ai` | 48 | 0 | `None` | `inconclusive` (`No face detected in image`) | 87 |
-| `commfor_dalle2_00000989.png` | `0.765535` | `likely_ai` | 44 | 3 | `0.116212` | `no_evidence_found` | 4113 |
+| `ai_1_portrait_man.jpg` | `0.000586` | `no_evidence_found` | 40 | 2 | `0.508798` | `inconclusive` | 6648* |
+| `ai_2_street_market.jpg` | `0.011672` | `no_evidence_found` | 53 | 24 | `0.750357` | `likely_ai` | 1131 |
+| `ai_3_puppy.jpg` | `0.000059` | `no_evidence_found` | 51 | 2 | `0.684957` | `likely_ai` | 252 |
+| `commfor_dalle2_00000274.png` | `0.998781` | `likely_ai` | 48 | 0 | `None` | `inconclusive` | 94 |
+| `commfor_dalle2_00000420.png` | `0.987381` | `likely_ai` | 54 | 1 | `0.997914` | `likely_ai` | 141 |
+| `commfor_dalle2_00000845.png` | `0.963610` | `likely_ai` | 39 | 0 | `None` | `inconclusive` | 93 |
+| `commfor_dalle2_00000916.png` | `0.950821` | `likely_ai` | 51 | 0 | `None` | `inconclusive` | 123 |
+| `commfor_dalle2_00000989.png` | `0.765535` | `likely_ai` | 50 | 3 | `0.116330` | `no_evidence_found` | 203 |
+| `genuine_1_portrait_man.jpg` | `0.002380` | `no_evidence_found` | 123 | 1 | `0.738011` | `likely_ai` | 782 |
+| `genuine_2_portrait_woman.jpg` | `0.000193` | `no_evidence_found` | 43 | 1 | `0.035369` | `no_evidence_found` | 141 |
+| `genuine_3_charminar.jpg` | `0.016032` | `no_evidence_found` | 37 | 1 | `0.101856` | `no_evidence_found` | 77 |
+| `genuine_4_landscape.jpg` | `0.000544` | `no_evidence_found` | 51 | 0 | `None` | `inconclusive` | 87 |
+| `whatsapp_sim_ai_1.jpg` | `0.000375` | `no_evidence_found` | 50 | 2 | `0.554651` | `inconclusive` | 199 |
+| `whatsapp_sim_genuine_1.jpg` | `0.001866` | `no_evidence_found` | 52 | 1 | `0.239008` | `no_evidence_found` | 172 |
 
-### GPU vs CPU Latency (`evaluation/kill_test.py`)
-
-| Model | CUDA Avg Latency | CPU Avg Latency | Notes |
-|---|---:|---:|---|
-| CommFor-384 | **17.5 ms** (37–52 ms w/ PIL) | **170.6 ms** | Exact 4/4 decimal match on CPU vs official notebook (`0.9988`, `0.9878`, `0.9569`, `0.9516`, `0.7860`). |
-| SBI EfficientNet-B4 (FF-c23) + YuNet | **3981–4113 ms** (face images) / **87–101 ms** (no face) | **618.7 ms** (face images) / **75–103 ms** (no face) | First CUDA run per batch size (1 face, 3 faces) triggers cuDNN autotuning/compilation. |
+*\*First real CUDA face inference in the process triggers one-time cuDNN kernel loading; every subsequent image (even 3–24 faces) reuses the single `batch=1` kernel.*
 
 ---
 
-## Thresholds & Uncertain Band (Both Detectors)
+## Flagged Failures & Unexpected Scores (Honest Disclosure)
 
-Configured in both `backend/app/detectors/image_detector.py` and `backend/app/detectors/face_detector.py`:
+### Genuine photo scoring > 0.35
+- **`genuine_1_portrait_man.jpg` on SBI (`0.738011`, `likely_ai`)** — **FALSE POSITIVE.** CommFor-384 correctly gave it `0.002380` (`no_evidence_found`). After simulated WhatsApp compression (`whatsapp_sim_genuine_1.jpg`, 1600px JPEG q70), SBI dropped to `0.239008` (`no_evidence_found`). This shows SBI is sensitive to high-resolution portrait sharpness/compression differences and is NOT reliable as a standalone "proven fake" signal.
+- **On CommFor-384:** **0/5** genuine photos scored > 0.35 (range `0.000193` – `0.016032`).
 
+### AI-generated images scoring < 0.65
+- **On CommFor-384 — ALL 4 brand-new 2027 AI images MISSED:**
+  - `ai_1_portrait_man.jpg`: **`0.000586`** (`no_evidence_found`)
+  - `ai_2_street_market.jpg`: **`0.011672`** (`no_evidence_found`)
+  - `ai_3_puppy.jpg`: **`0.000059`** (`no_evidence_found`)
+  - `whatsapp_sim_ai_1.jpg`: **`0.000375`** (`no_evidence_found`)
+  - *Explanation:* CommFor-384 (`OwensLab/commfor-model-384`) was trained on generators up to ~2024. It caught **5/5** official DALL-E 2 images (`0.7655` – `0.9988`), with zero false positives on genuine photos (`0.0002` – `0.0160`), **but completely overlaps genuine photos on these 2027 AI images**. No threshold adjustment can separate them.
+- **On SBI EfficientNet-B4 (FF-c23):**
+  - `ai_1_portrait_man.jpg`: `0.508798` (`inconclusive`)
+  - `whatsapp_sim_ai_1.jpg`: `0.554651` (`inconclusive`)
+  - `commfor_dalle2_00000989.png`: `0.116330` (`no_evidence_found`)
+  - *Explanation:* SBI was trained specifically on **self-blended face-swap boundaries** (FaceForensics++ c23), not full-frame image generation.
+
+### Face-detector false positives (YuNet)
+- **`ai_3_puppy.jpg`:** YuNet detected **2 false-positive "faces"** on a puppy (SBI scored `0.684957`, `likely_ai`).
+- **`ai_2_street_market.jpg`:** YuNet detected **24 tiny faces** (SBI scored `0.750357`, `likely_ai`).
+
+---
+
+## SBI Latency Investigation (`evaluation/bench_sbi.py`)
+
+**Root cause:** Running SBI with variable batch size `B` (1, 2, 3, 24 faces) triggered a **~6.2–6.6 s cuDNN kernel compilation stall on every new batch size** and spiked VRAM to `1,625–1,709 MB`.
+
+| Configuration (5 face images, 31 faces) | Total Time | Peak CUDA VRAM | `00000420` (1f) | `ai_1` (2f) | `00000989` (3f) | `ai_2` (24f) | `genuine_1` (1f) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CUDA `batch=var`, `bench=False` (before) | 25,819.3 ms | 1,625.0 MB | 6,188.3 ms | 6,531.2 ms | 6,596.5 ms | 6,387.8 ms | 115.5 ms |
+| **CUDA `batch=1`, `bench=False` (chosen)** | **1,459.9 ms** | **144.2 MB** | **35.2 ms** | **135.5 ms** | **125.7 ms** | **1,113.5 ms** | **50.0 ms** |
+| CUDA `batch=1`, `bench=True` (rejected) | 897.1 ms* | 144.2 MB* | 25.9 ms | 54.5 ms | 99.3 ms | 680.0 ms | 37.4 ms |
+| CPU `batch=1`, `bench=False` | 6,542.9 ms | CPU | 150.8 ms | 340.4 ms | 557.3 ms | 5,303.9 ms | 190.5 ms |
+
+*\*In a fresh process, `cudnn.benchmark=True` caused a **12,235 ms warmup** + **28,504 ms** first-call stall and spiked peak VRAM to **2,823.4 MB** — rejected.*
+
+**End-to-end `run_smoke_eval.py` before vs after (`batch=1`, `cudnn.benchmark=False`):**
+- Total wall time: **39 s → 21 s**
+- Peak CUDA allocated: **`1,708.9 MB` → `226.8 MB`** (**7.5× less VRAM**, 3.7% of 6 GB)
+- Peak CUDA reserved: **`2,974.0 MB` → `260.0 MB`** (**11.4× less reserved**)
+- Process RSS RAM: **`1,400.8 MB`** (8.6% of 16 GB)
+
+---
+
+## Thresholds & Reasoning
+
+Both `backend/app/detectors/image_detector.py` and `backend/app/detectors/face_detector.py` use:
 - `THRESHOLD = 0.50`
 - `LOWER_THRESHOLD = 0.35`
 - `UPPER_THRESHOLD = 0.65`
-  - `score >= 0.65` → `likely_ai`
-  - `score <= 0.35` → `no_evidence_found` (never "real", "genuine", or "proven")
-  - `0.35 < score < 0.65` → `inconclusive`
 
-**Reasoning from the actual numbers:**
-- On the 5 official DALL-E 2 samples, **CommFor-384** scores span `0.7655` to `0.9988` — all sit comfortably above `UPPER_THRESHOLD = 0.65`.
-- On **SBI EfficientNet-B4 (FF-c23)**, `commfor_dalle2_00000420.png` (1 face) scored `0.9979` (`likely_ai`), while `commfor_dalle2_00000989.png` (3 faces) scored `0.1162` (`no_evidence_found`).
-- We **cannot** measure where genuine photos and fake images separate or overlap yet because zero genuine photos and zero confirmed deepfakes are in `evaluation/samples/`. Keeping the wide band `[0.35, 0.65]` around `0.50` is deliberately conservative until real samples are added and re-run.
+**Reasoning:**
+- **CommFor-384:** All 5 genuine photos scored `≤ 0.0160` (far below `0.35`), and all 5 official DALL-E 2 images scored `≥ 0.7655` (far above `0.65`). Lowering `UPPER_THRESHOLD` would not rescue the 2027 AI images (`0.000059`–`0.0117`) without flooding genuine photos with false positives. `[0.35, 0.65]` is the honest, clean operating band.
+- **SBI EfficientNet-B4 (FF-c23):** Kept at `[0.35, 0.65]` (**provisional**) because no true face-swap deepfake sample has been tested yet and `genuine_1` produced a false positive (`0.7380`). Do not lower/raise the band to hide a single sample's failure.
 
 ---
 
-## Known Weaknesses Observed & Expected
+## Offline Proof & Licence Disclosure
 
-1. **Detectors measure different artifacts — never blend scores:** On `commfor_dalle2_00000989.png`, CommFor-384 scored `0.7655` (`likely_ai`) while SBI scored `0.1162` (`no_evidence_found`) across 3 detected faces. SBI is trained specifically on **self-blended face-swap boundaries** (FaceForensics++ c23), not full-frame DALL-E 2 generation.
-2. **Crop-margin sensitivity (observed):** Changing SBI's face crop margin from `12.5%` (`w/8`) to `20%` shifted `commfor_dalle2_00000989.png` from `0.0470` to `0.1162` (and `00000420.png` from `0.9993` to `0.9979`).
-3. **Sample coverage gap:** No genuine photos, no confirmed face-swap deepfakes, no newest-generation image models (e.g., Flux, Midjourney v6+, GPT Image), and no WhatsApp-compressed copies have been tested yet.
-4. **Compression & small faces:** Heavy JPEG/WhatsApp recompression and tiny/occluded faces typically degrade high-frequency synthesis/blending cues and can cause missed YuNet detections or lower scores.
-5. **SBI CUDA first-batch latency:** First inference at a new face count (1, 3) incurs ~3.8–4.1 s of cuDNN kernel autotuning on RTX 4050.
-6. **Licence disclosure (mandatory for README & expo report):**
-   - **Community Forensics-384:** MIT License.
-   - **OpenCV Zoo YuNet:** MIT License.
-   - **SBI (Self-Blended Images, `FFc23.tar`):** **Academic / Non-Profit Organization Noncommercial Research Use Only** (Yamasaki Lab, The University of Tokyo). Separate agreement required for commercial use.
-
----
-
-## VRAM, RAM & Offline Proof
-
-- **Hardware:** NVIDIA GeForce RTX 4050 Laptop GPU (6 GB VRAM), Windows, Python 3.12.14, `torch==2.14.1+cu126`, `torchvision==0.29.1+cu126`.
-- **Peak CUDA VRAM allocated (both models loaded together):** **`356.4 MB`** (~5.8% of 6 GB VRAM).
-- **Peak CUDA VRAM reserved:** **`524.0 MB`** (~8.5% of 6 GB VRAM).
-- **Process RSS RAM (both models loaded + inference):** **`1445.4 MB`** (~8.8% of 16 GB RAM); combined weights on disk total **218.2 MB** (`83.22 MB` + `134.75 MB` + `0.23 MB`).
-- **Offline inference proof:** Verified programmatically with `evaluation/run_smoke_eval.py` (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and `socket.socket.connect` + `socket.create_connection` monkey-patched to raise `RuntimeError`). Result: **`OFFLINE_PROOF: PASS`** — all 5 samples completed with zero network attempts. *(I cannot toggle the laptop's physical Wi-Fi adapter from this shell; please run `evaluation/run_smoke_eval.py` once with Wi-Fi off before the expo demo as a final physical check.)*
+- **Offline proof:** `OFFLINE_PROOF: PASS` (`HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, `socket.socket.connect` + `socket.create_connection` hard-blocked; zero network attempts).
+- **Licences (mandatory README/report disclosure):**
+  - Community Forensics-384: **MIT**
+  - OpenCV Zoo YuNet: **MIT**
+  - SBI EfficientNet-B4 (`FFc23.tar`): **Academic / Non-Profit Organization Noncommercial Research Use Only** (Yamasaki Lab, The University of Tokyo).
