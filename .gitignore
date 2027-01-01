@@ -1,0 +1,26 @@
+# Model weight files — NEVER commit weights to git (only models/MANIFEST.md)
+models/*
+!models/MANIFEST.md
+
+# Local Python environments
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Evaluation samples / temporary artifacts
+evaluation/samples/*
+!evaluation/samples/.gitkeep
+storage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Frontend / backend runtime
+node_modules/
+frontend/dist/
+*.db
+.env
