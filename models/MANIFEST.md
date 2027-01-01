@@ -7,14 +7,18 @@
 
 | Field | Value |
 |---|---|
-| Local path | `models/commfor-384/model.safetensors` |
-| Source repo | https://github.com/JeongsooP/Community-Forensics |
-| Weights URL | https://huggingface.co/OwensLab/commfor-model-384/resolve/main/model.safetensors |
+| Weight filename | `model.safetensors` (`models/commfor-384/model.safetensors`) |
+| Source URL (repo) | https://github.com/JeongsooP/Community-Forensics |
+| Source URL (weights) | https://huggingface.co/OwensLab/commfor-model-384/resolve/main/model.safetensors |
 | Architecture | ViT-Small (`vit_small_patch16_384.augreg_in21k_ft_in1k`, `input_size=384`, `patch_size=16`) |
-| Licence | **MIT License** — verified from `JeongsooP/Community-Forensics/main/LICENSE` (Copyright (c) 2025 Jeongsoo Park) |
 | File size | 87,262,324 bytes (83.22 MB) |
 | SHA-256 | `B89F36275F3BF5E2B040EEE36597A8F19DB051BFF9A473A9CF7B2466284FB387` |
-| Supporting files | `config.json` (116 B), `README.md` (605 B), `preprocessor_config.json`, `UPSTREAM_LICENSE.txt` |
+| Licence | **MIT License** |
+
+**Licence quoted from `JeongsooP/Community-Forensics/main/LICENSE`:**
+> "MIT License
+> Copyright (c) 2025 Jeongsoo Park
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:"
 
 ---
 
@@ -22,14 +26,22 @@
 
 | Field | Value |
 |---|---|
-| Local path | `models/sbi/FFc23.tar` |
-| Source repo | https://github.com/mapooon/SelfBlendedImages |
-| Weights URL | Google Drive link from official README (`FF-c23`): `https://drive.google.com/file/d/1X0-NYT8KPursLZZdxduRQju6E52hauV0/view?usp=sharing` |
+| Weight filename | `FFc23.tar` (`models/sbi/FFc23.tar`) |
+| Source URL (repo) | https://github.com/mapooon/SelfBlendedImages |
+| Source URL (weights) | Google Drive link from official README (`FF-c23`): `https://drive.google.com/file/d/1X0-NYT8KPursLZZdxduRQju6E52hauV0/view?usp=sharing` |
 | Architecture | `EfficientNet-B4` (`num_classes=2`, trained on FF++ c23 Self-Blended Images) |
-| Licence | **Academic / Non-Profit Organization Noncommercial Research Use Only** (Yamasaki Lab, The University of Tokyo) — verified from `mapooon/SelfBlendedImages/master/LICENSE`. **MUST be disclosed in project README and expo report; separate agreement required for commercial use.** |
 | File size | 141,290,933 bytes (134.75 MB) |
 | SHA-256 | `2B05C2BA36CCB9E9F4F9E1AAE9ACD443AE2E6400CE725F56104FDB175D3C3267` |
-| Notes | `FFc23.tar` chosen over `FFraw.tar` because c23 compression generalizes better to compressed images (e.g. WhatsApp/JPEG). |
+| Licence | **Academic / Non-Profit Organization Noncommercial Research Use Only** (must be disclosed in README and expo report) |
+
+**Licence quoted from `mapooon/SelfBlendedImages/master/LICENSE`:**
+> "SELF BLENDED IMAGES: SYNTHETIC TRAINING DATA FOR DEEPFAKE DETECTION
+> SOFTWARE LICENSE AGREEMENT
+> ACADEMIC OR NON-PROFIT ORGANIZATION NONCOMMERCIAL RESEARCH USE ONLY
+> ...
+> This is a license agreement ("Agreement") between your academic institution or non-profit organization or self (called "Licensee" or "You" in this Agreement) and Yamasaki Lab (called "Licensor" in this Agreement)."
+
+*(And from `mapooon/SelfBlendedImages/master/README.md`: "Our code and pretrained model are freely available for research purpose. For commercial use: A license agreement is required.")*
 
 ---
 
@@ -37,19 +49,24 @@
 
 | Field | Value |
 |---|---|
-| Local path | `models/face_detector/face_detection_yunet_2023mar.onnx` |
-| Source repo | https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet |
-| Weights URL | https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx |
-| Architecture | YuNet ONNX face detector (built into OpenCV `cv2.FaceDetectorYN`, no MediaPipe/dlib needed on Windows) |
-| Licence | **MIT License** — verified from `opencv/opencv_zoo/main/models/face_detection_yunet/LICENSE` (Copyright (c) 2020 Shiqi Yu) |
+| Weight filename | `face_detection_yunet_2023mar.onnx` (`models/face_detector/face_detection_yunet_2023mar.onnx`) |
+| Source URL (repo) | https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet |
+| Source URL (weights) | https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx |
+| Architecture | YuNet ONNX face detector (`cv2.FaceDetectorYN`, no MediaPipe/dlib needed on Windows) |
 | File size | 232,589 bytes (227.14 KB) |
 | SHA-256 | `8F2383E4DD3CFBB4553EA8718107FC0423210DC964F9F4280604804ED2552FA4` |
+| Licence | **MIT License** |
+
+**Licence quoted from `opencv/opencv_zoo/main/models/face_detection_yunet/LICENSE`:**
+> "MIT License
+> Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:"
 
 ---
 
 ## Verification Notes
 
-- All 3 model files are stored locally under `models/` and loaded from local disk only — zero runtime downloads.
+- All 3 weight files are stored locally under `models/` and loaded from disk only (zero runtime downloads).
 - Pretrained model weights are **excluded from git** via `.gitignore`.
 - Re-verify integrity on the demo laptop with PowerShell:
   ```powershell

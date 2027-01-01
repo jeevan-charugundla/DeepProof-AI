@@ -145,7 +145,9 @@ def _sync_if_cuda(device: torch.device) -> None:
         torch.cuda.synchronize(device)
 
 
-def run_commfor_on_device(device: torch.device, samples: List[Path]) -> Tuple[bool, List[float]]:
+def run_commfor_on_device(
+    device: torch.device, samples: List[Path], rows: List[Tuple[str, str, str, float, str]]
+) -> Tuple[bool, List[float]]:
     print(f"\n=== CommFor-384 on {device} ===")
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -174,6 +176,7 @@ def run_commfor_on_device(device: torch.device, samples: List[Path]) -> Tuple[bo
         dt_ms = (time.perf_counter() - t_start) * 1000
         latencies.append(dt_ms)
         print(f"  {path.name:36s} | raw_logit={logit.item():+8.4f} | sigmoid_score={score:.4f} | {dt_ms:6.1f} ms")
+        rows.append((path.name, "commfor-384", f"{score:.4f}", dt_ms, device.type))
 
     if device.type == "cuda":
         peak_mb = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
@@ -183,7 +186,9 @@ def run_commfor_on_device(device: torch.device, samples: List[Path]) -> Tuple[bo
     return True, latencies
 
 
-def run_sbi_on_device(device: torch.device, samples: List[Path]) -> Tuple[bool, List[float], int]:
+def run_sbi_on_device(
+    device: torch.device, samples: List[Path], rows: List[Tuple[str, str, str, float, str]]
+) -> Tuple[bool, List[float], int]:
     print(f"\n=== SBI EfficientNet-B4 (FF-c23) + YuNet on {device} ===")
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -208,6 +213,7 @@ def run_sbi_on_device(device: torch.device, samples: List[Path]) -> Tuple[bool, 
             _sync_if_cuda(device)
             dt_ms = (time.perf_counter() - t_start) * 1000
             print(f"  {path.name:36s} | faces=0 | no face detected | {dt_ms:6.1f} ms")
+            rows.append((path.name, "sbi-effnet-b4-ffc23", "N/A (no face)", dt_ms, device.type))
             continue
         batch = torch.tensor(np.stack(crops), device=device, dtype=torch.float32) / 255.0
         with torch.inference_mode():
@@ -217,10 +223,12 @@ def run_sbi_on_device(device: torch.device, samples: List[Path]) -> Tuple[bool, 
         dt_ms = (time.perf_counter() - t_start) * 1000
         latencies.append(dt_ms)
         total_faces += len(crops)
+        max_score = max(raw_scores)
         print(
-            f"  {path.name:36s} | faces={len(crops)} | max_raw_score={max(raw_scores):.4f} "
+            f"  {path.name:36s} | faces={len(crops)} | max_raw_score={max_score:.4f} "
             f"| all={[round(s, 4) for s in raw_scores]} | {dt_ms:6.1f} ms"
         )
+        rows.append((path.name, "sbi-effnet-b4-ffc23", f"{max_score:.4f} ({len(crops)}f)", dt_ms, device.type))
 
     if device.type == "cuda":
         peak_mb = torch.cuda.max_memory_allocated(device) / (1024 * 1024)
@@ -275,9 +283,10 @@ def main() -> int:
     if not torch.cuda.is_available():
         blockers.append("torch.cuda.is_available() == False")
 
+    table_rows: List[Tuple[str, str, str, float, str]] = []
     for dev in devices:
         try:
-            ok, lats = run_commfor_on_device(dev, samples)
+            ok, lats = run_commfor_on_device(dev, samples, table_rows)
             summary["commfor"][dev.type] = ("PASS" if ok else "FAIL", sum(lats) / len(lats) if lats else 0.0)
         except Exception as exc:
             print(f"CommFor-384 FAILED on {dev}: {exc!r}")
@@ -285,7 +294,7 @@ def main() -> int:
             blockers.append(f"CommFor-{dev.type}: {exc}")
 
         try:
-            ok, lats, nfaces = run_sbi_on_device(dev, samples)
+            ok, lats, nfaces = run_sbi_on_device(dev, samples, table_rows)
             summary["sbi"][dev.type] = (
                 "PASS" if ok else "FAIL",
                 sum(lats) / len(lats) if lats else 0.0,
@@ -295,6 +304,12 @@ def main() -> int:
             print(f"SBI FAILED on {dev}: {exc!r}")
             summary["sbi"][dev.type] = ("FAIL", 0.0, 0)
             blockers.append(f"SBI-{dev.type}: {exc}")
+
+    print("\n--- RESULTS TABLE ---")
+    print("filename | model | score | latency_ms | device")
+    print("---|---|---|---|---")
+    for fname, mname, sc, lat, dev_str in table_rows:
+        print(f"{fname} | {mname} | {sc} | {lat:.1f} | {dev_str}")
 
     print("\n--- GATE SUMMARY ---")
     cf_parts = [f"{k.upper()} {v[1]:.1f} ms" for k, v in summary["commfor"].items() if v[0] == "PASS"]
