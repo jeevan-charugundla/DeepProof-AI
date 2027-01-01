@@ -46,7 +46,8 @@ THRESHOLD: float = 0.50
 LOWER_THRESHOLD: float = 0.35
 UPPER_THRESHOLD: float = 0.80
 
-YUNET_SCORE_THRESHOLD: float = 0.85
+YUNET_SCORE_THRESHOLD: float = 0.87  # drops puppy FP (0.855 at 1280px); keeps all real faces (>=0.875)
+YUNET_MAX_SIDE: int = 1280    # resize copy for detection only; crop from full-res image
 MIN_FACE_RATIO: float = 0.05  # min max(bw, bh) / min(img_h, img_w)
 MAX_FACES: int = 5            # analyze at most the 5 largest detected faces
 SBI_INPUT_SIZE: tuple[int, int] = (380, 380)
@@ -136,9 +137,12 @@ def warmup() -> dict[str, Any]:
     if err or model is None or device is None:
         return {"status": "unavailable", "device": None, "reason": err, "latency_ms": int((time.perf_counter() - t0) * 1000)}
     try:
-        dummy = torch.zeros(1, 3, SBI_INPUT_SIZE[1], SBI_INPUT_SIZE[0], device=device)
+        # Run 2 dummy batch=1 passes with random data + softmax so CUDA kernels and
+        # cuDNN workspaces are fully initialized before the first real predict_face() call.
+        dummy = torch.rand(1, 3, SBI_INPUT_SIZE[1], SBI_INPUT_SIZE[0], device=device, dtype=torch.float32)
         with torch.inference_mode():
-            _ = model(dummy)
+            for _ in range(2):
+                _ = model(dummy).softmax(dim=1)[0, 1].item()
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         return {"status": "completed", "device": device.type, "reason": None, "latency_ms": int((time.perf_counter() - t0) * 1000)}
@@ -147,37 +151,50 @@ def warmup() -> dict[str, Any]:
 
 
 def _detect_and_crop_faces(image_rgb: np.ndarray, yunet_path: Path) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Detect faces with YuNet and return list of (chw_uint8_380, hwc_rgb_crop)."""
+    """Detect faces with YuNet (on a copy with longest side <= 1280px) and crop from full-res image."""
     h, w = image_rgb.shape[:2]
+    max_side = max(h, w)
+    if max_side > YUNET_MAX_SIDE:
+        scale = YUNET_MAX_SIDE / float(max_side)
+        det_w = max(1, int(round(w * scale)))
+        det_h = max(1, int(round(h * scale)))
+        det_rgb = cv2.resize(image_rgb, dsize=(det_w, det_h), interpolation=cv2.INTER_AREA)
+    else:
+        scale = 1.0
+        det_w, det_h = w, h
+        det_rgb = image_rgb
+
     detector = cv2.FaceDetectorYN.create(
         model=str(yunet_path),
         config="",
-        input_size=(w, h),
+        input_size=(det_w, det_h),
         score_threshold=YUNET_SCORE_THRESHOLD,
         nms_threshold=0.3,
         top_k=5000,
     )
-    image_bgr = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
+    image_bgr = cv2.cvtColor(det_rgb, cv2.COLOR_RGB2BGR)
     _, faces = detector.detect(image_bgr)
     if faces is None or len(faces) == 0:
         return []
 
+    # Map detected boxes back to original full-resolution image coordinates.
+    inv_scale = 1.0 / scale
+    mapped_boxes: list[tuple[float, float, float, float]] = []
     min_dim = min(h, w)
-    # Filter by relative face size and keep at most the MAX_FACES largest boxes.
-    valid_faces = [
-        face
-        for face in faces
-        if float(max(face[2], face[3])) / max(min_dim, 1) >= MIN_FACE_RATIO
-    ]
-    valid_faces.sort(key=lambda f: float(f[2] * f[3]), reverse=True)
-    valid_faces = valid_faces[:MAX_FACES]
-    if not valid_faces:
+    for face in faces:
+        x, y, bw, bh = (float(v) * inv_scale for v in face[:4])
+        if max(bw, bh) / max(min_dim, 1) >= MIN_FACE_RATIO:
+            mapped_boxes.append((x, y, bw, bh))
+
+    # Keep at most the MAX_FACES largest detected faces.
+    mapped_boxes.sort(key=lambda b: b[2] * b[3], reverse=True)
+    mapped_boxes = mapped_boxes[:MAX_FACES]
+    if not mapped_boxes:
         return []
 
     results: list[tuple[np.ndarray, np.ndarray]] = []
-    for face in valid_faces:
-        x, y, bw, bh = face[:4]
-        x0, y0, x1, y1 = float(x), float(y), float(x + bw), float(y + bh)
+    for x, y, bw, bh in mapped_boxes:
+        x0, y0, x1, y1 = x, y, x + bw, y + bh
         # 20% bounding-box margin per side, clamped to image bounds.
         # Upstream SBI reference (preprocess.py `crop_by_bbox=True, phase='test'`) uses 12.5% (w/8);
         # 20% retains slightly more blending-boundary context around the jawline/forehead.
@@ -317,7 +334,9 @@ def predict_face(
         raw_scores: list[float] = []
         with torch.inference_mode():
             for crop_chw in crops_chw:
-                single = torch.tensor(crop_chw[None], device=device, dtype=torch.float32) / 255.0
+                # .contiguous() ensures NCHW strides match warmup() dummy tensor so CUDA
+                # reuses the warmed kernel instead of triggering a 3.8s NHWC compile stall.
+                single = (torch.tensor(crop_chw[None], device=device, dtype=torch.float32) / 255.0).contiguous()
                 logit = model(single)
                 raw_scores.append(float(logit.softmax(dim=1)[0, 1].item()))
         if device.type == "cuda":
