@@ -47,6 +47,7 @@ def _make_response(
     reason: Optional[str],
     latency_ms: int,
     faces_found: int,
+    evidence: Optional[list[dict[str, str]]] = None,
     duration_sec: float = 0.0,
     fps: float = 0.0,
     frames_sampled: int = 0,
@@ -61,7 +62,7 @@ def _make_response(
             "model": fd.MODEL_INFO,
             "reason": reason,
             "latency_ms": int(latency_ms),
-            "evidence": [],
+            "evidence": evidence if evidence is not None else [],
             "faces_found": int(faces_found),
         },
         "video": {
@@ -73,10 +74,17 @@ def _make_response(
     }
 
 
-def predict_video(video_path: str) -> dict[str, Any]:
+def predict_video(
+    video_path: str,
+    *,
+    analysis_id: Optional[str] = None,
+) -> dict[str, Any]:
     """Run YuNet + SBI face-deepfake inference on evenly sampled video frames.
 
     Always returns the agreed dict shape and never raises on invalid/corrupt videos.
+    When `analysis_id` is provided, saves the face crops from the highest-scoring
+    sampled frame under `storage/analysis/{analysis_id}/face_{i}.jpg` and populates
+    `face_deepfake.evidence[]`. Default `analysis_id=None` keeps `evidence=[]`.
     """
     t0 = time.perf_counter()
 
@@ -142,6 +150,8 @@ def predict_video(video_path: str) -> dict[str, Any]:
         timeline: list[dict[str, Any]] = []
         frame_scores: list[float] = []
         max_faces_in_frame = 0
+        best_frame_score: float = -1.0
+        best_frame_crops: list[tuple[np.ndarray, float]] = []
 
         for idx in frame_indices:
             cap.set(cv2.CAP_PROP_POS_FRAMES, int(idx))
@@ -172,6 +182,11 @@ def predict_video(video_path: str) -> dict[str, Any]:
             max_faces_in_frame = max(max_faces_in_frame, faces_n)
             frame_scores.append(frame_max)
             timeline.append({"t_sec": t_sec, "faces_found": faces_n, "face_score": frame_max})
+            if analysis_id and frame_max > best_frame_score:
+                best_frame_score = frame_max
+                best_frame_crops = [
+                    (crop_hwc, s) for (_, crop_hwc), s in zip(detected, per_face_scores)
+                ]
 
         if device.type == "cuda":
             torch.cuda.synchronize(device)
@@ -220,6 +235,22 @@ def predict_video(video_path: str) -> dict[str, Any]:
             timeline=timeline,
         )
 
+    evidence: list[dict[str, str]] = []
+    if analysis_id and best_frame_crops:
+        for idx, (crop_rgb, s) in enumerate(best_frame_crops):
+            try:
+                url = fd._save_face_crop(crop_rgb, analysis_id, idx)
+                evidence.append(
+                    {
+                        "type": "face_crop",
+                        "url": url,
+                        "label": f"Face {idx + 1} · score {s:.2f}",
+                    }
+                )
+            except Exception:
+                # Never fail the detector response just because saving a crop failed.
+                pass
+
     agg_score = round(_trimmed_mean(frame_scores), 6)
     verdict = fd._score_to_verdict(agg_score)
     return _make_response(
@@ -229,6 +260,7 @@ def predict_video(video_path: str) -> dict[str, Any]:
         reason=trunc_note,
         latency_ms=int((time.perf_counter() - t0) * 1000),
         faces_found=max_faces_in_frame,
+        evidence=evidence,
         duration_sec=duration_sec,
         fps=fps,
         frames_sampled=len(timeline),

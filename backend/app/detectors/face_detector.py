@@ -246,28 +246,28 @@ def _make_result(
 
 
 def _save_face_crop(crop_rgb: np.ndarray, analysis_id: str, idx: int) -> str:
-    """Save face crop under storage/analysis/{analysis_id}/face_{i}.jpg."""
+    """Save face crop under storage/analysis/{analysis_id}/face_{i}.jpg and return API URL."""
     out_dir = EVIDENCE_DIR / analysis_id
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"face_{idx}.jpg"
     cv2.imwrite(str(out_path), cv2.cvtColor(crop_rgb, cv2.COLOR_RGB2BGR))
-    return f"storage/analysis/{analysis_id}/face_{idx}.jpg"
+    return f"/api/evidence/{analysis_id}/face_{idx}.jpg"
 
 
 def predict_face(
     image_path: str,
     *,
     analysis_id: Optional[str] = None,
-    save_crops: bool = False,
+    save_crops: bool = True,
 ) -> dict[str, Any]:
     """Detect faces with YuNet and run SBI EfficientNet-B4 on each crop (max score).
 
     No face detected is NOT an error: returns completed, faces_found=0,
     verdict='inconclusive', reason='No face detected in image'.
 
-    Face crop saving is disabled by default (`save_crops=False`, `evidence=[]`)
-    until Person 2 confirms the `storage/analysis/{analysis_id}/face_{i}.jpg`
-    path convention.
+    When `analysis_id` is provided, saves each analysed face crop to
+    `storage/analysis/{analysis_id}/face_{i}.jpg` and populates `evidence[]`.
+    When `analysis_id` is None (default), no crops are written and `evidence=[]`.
     """
     t0 = time.perf_counter()
 
@@ -364,7 +364,7 @@ def predict_face(
                     {
                         "type": "face_crop",
                         "url": rel_url,
-                        "label": f"Face {idx}: raw SBI score {s:.4f}",
+                        "label": f"Face {idx + 1} · score {s:.2f}",
                     }
                 )
             except Exception:
