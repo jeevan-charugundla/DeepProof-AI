@@ -1,0 +1,62 @@
+{
+  "analysis_id": "22222222-2222-4222-8222-222222222222",
+  "status": "completed",
+  "filename": "fixture-landscape.png",
+  "media_type": "image",
+  "sha256": "9c4e2a7f1d8b6e3c5a0f9d2b7e4c1a8f6b3d0e9c2a5f7b4d1e8c6a3f0b9d2e5c",
+  "created_at": "2026-12-30T10:20:00Z",
+  "processing_time_ms": 1502,
+  "results": {
+    "ai_image": {
+      "status": "completed",
+      "verdict": "inconclusive",
+      "score": 0.54,
+      "threshold": 0.65,
+      "model": {
+        "name": "Community Forensics-384",
+        "version": "fixture-1.0",
+        "licence": "MIT"
+      },
+      "reason": null,
+      "latency_ms": 861,
+      "evidence": []
+    },
+    "face_deepfake": {
+      "status": "completed",
+      "verdict": "inconclusive",
+      "score": 0.47,
+      "threshold": 0.6,
+      "model": {
+        "name": "Face Deepfake Detector",
+        "version": "fixture-1.0",
+        "licence": "MIT"
+      },
+      "reason": null,
+      "latency_ms": 511,
+      "evidence": [],
+      "faces_found": 1
+    },
+    "manipulation": {
+      "status": "unavailable",
+      "verdict": null,
+      "score": 0.0,
+      "threshold": 0.0,
+      "model": {
+        "name": "Manipulation Localisation",
+        "version": "not-installed",
+        "licence": "n/a"
+      },
+      "reason": "Manipulation localisation is not included in this MVP build.",
+      "latency_ms": 0,
+      "evidence": []
+    }
+  },
+  "metadata": {
+    "format": "PNG",
+    "width": 1024,
+    "height": 1024,
+    "size_bytes": 895221,
+    "exif": {},
+    "has_exif": false
+  }
+}
